@@ -4,6 +4,8 @@ Kundenbewertungen als CSV hochladen, per KI in positiv und negativ einteilen,
 Statistik mit Diagramm ansehen und das Ergebnis als CSV herunterladen. Die KI
 läuft auf dem eigenen Rechner und braucht keinen API-Schlüssel.
 
+![Die App mit dem Ergebnis der Beispiel-Datei](docs/screenshot.png)
+
 ## Starten (Windows PowerShell)
 
 ```powershell
