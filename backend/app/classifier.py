@@ -11,6 +11,15 @@ MODEL_NAME = "oliverguhr/german-sentiment-bert"
 BATCH_SIZE = 16
 MAX_TOKENS = 512
 
+# The model does not understand most emojis, so common ones become words.
+# The star is left out on purpose: a single one is a bad rating, not praise.
+EMOJI_WORDS = {
+    "👍": "gut", "👌": "gut", "🙂": "zufrieden", "😊": "zufrieden", "😀": "toll",
+    "😍": "toll", "🤩": "toll", "🥰": "toll", "❤": "liebe",
+    "👎": "schlecht", "😞": "enttäuscht", "😢": "enttäuscht", "😒": "enttäuscht",
+    "😠": "wütend", "😡": "wütend", "😤": "verärgert", "🤮": "ekelhaft", "💩": "mist",
+}  # fmt: skip
+
 
 @dataclass(frozen=True)
 class Prediction:
@@ -18,18 +27,27 @@ class Prediction:
     confidence: float  # 0.5 to 1.0
 
 
+def prepare(text: str) -> str:
+    """Bring a review closer to the cleaned text the model was trained on.
+
+    Lower case matters a lot: "TOLLE QUALITÄT" or "Klare Empfehlung!" are
+    often judged wrongly, the same words in lower case are not.
+    """
+    for emoji, word in EMOJI_WORDS.items():
+        text = text.replace(emoji, f" {word} ")
+    return " ".join(text.split()).lower()
+
+
 def to_prediction(scores: dict[str, float]) -> Prediction:
     """Turn the model's three scores into a positive/negative decision.
 
-    The model also knows "neutral". The app only shows positive or negative,
-    so neutral is ignored and the other two scores are compared directly.
+    The model also knows "neutral", the app only shows positive or negative.
+    The stronger of the two wins and half of the neutral score is added to it.
+    So a text the model finds neutral gets a confidence near 0.5 ("unsure").
     """
     positive, negative = scores["positive"], scores["negative"]
-    total = positive + negative
-    share = positive / total if total else 0.5
-    if share >= 0.5:
-        return Prediction("positiv", share)
-    return Prediction("negativ", 1 - share)
+    label = "positiv" if positive >= negative else "negativ"
+    return Prediction(label, max(positive, negative) + scores["neutral"] / 2)
 
 
 class GermanSentimentClassifier:
@@ -45,10 +63,15 @@ class GermanSentimentClassifier:
 
     def classify(self, texts: list[str]) -> list[Prediction]:
         names = self._model.config.id2label
-        predictions = []
-        for start in range(0, len(texts), BATCH_SIZE):
+        texts = [prepare(text) for text in texts]
+        # Put similar lengths into one batch: every text is padded to the longest
+        # one, so a single long review would slow down all the short ones.
+        order = sorted(range(len(texts)), key=lambda i: len(texts[i]))
+        predictions = [None] * len(texts)
+        for start in range(0, len(order), BATCH_SIZE):
+            batch = order[start : start + BATCH_SIZE]
             inputs = self._tokenizer(
-                texts[start : start + BATCH_SIZE],
+                [texts[i] for i in batch],
                 padding=True,
                 truncation=True,
                 max_length=MAX_TOKENS,
@@ -56,9 +79,9 @@ class GermanSentimentClassifier:
             )
             with self._torch.no_grad():
                 probabilities = self._model(**inputs).logits.softmax(dim=-1)
-            for row in probabilities.tolist():
+            for index, row in zip(batch, probabilities.tolist(), strict=True):
                 scores = {names[i]: score for i, score in enumerate(row)}
-                predictions.append(to_prediction(scores))
+                predictions[index] = to_prediction(scores)
         return predictions
 
 

@@ -4,7 +4,7 @@ import io
 import pytest
 from fastapi.testclient import TestClient
 
-from app.classifier import Prediction, get_classifier, to_prediction
+from app.classifier import Prediction, get_classifier, prepare, to_prediction
 from app.main import app
 
 
@@ -49,11 +49,18 @@ def test_formulas_are_neutralised(client):
     assert "'=1+1" in client.get(body["download_url"]).content.decode("utf-8-sig")
 
 
-@pytest.mark.parametrize("content", ["", "text\n", "a;b\n1;2\n"])
+@pytest.mark.parametrize("content", ["", "text\n", "a;b\n1;2\n", ";\n", ",,,\n,,,\n", '""\n'])
 def test_unusable_files(client, content):
     response = upload(client, content)
     assert response.status_code == 400
     assert response.json()["detail"]
+
+
+@pytest.mark.parametrize("content", [b"PK\x03\x04\x14\x00\x00\x00", "text\ngut\n".encode("utf-16")])
+def test_binary_and_utf16_files_are_rejected(client, content):
+    response = client.post("/api/analyze", files={"file": ("a.csv", content)})
+    assert response.status_code == 400
+    assert "CSV UTF-8" in response.json()["detail"]
 
 
 def test_too_large(client):
@@ -69,7 +76,14 @@ def test_unknown_result(client):
     assert client.get("/api/results/nope/csv").status_code == 404
 
 
-def test_neutral_score_is_ignored():
+def test_neutral_score_lowers_the_confidence():
     prediction = to_prediction({"positive": 0.1, "negative": 0.3, "neutral": 0.6})
     assert prediction.label == "negativ"
-    assert prediction.confidence == pytest.approx(0.75)
+    assert prediction.confidence == pytest.approx(0.6)
+
+    unsure = to_prediction({"positive": 0.0, "negative": 0.0, "neutral": 1.0})
+    assert unsure.confidence == pytest.approx(0.5)
+
+
+def test_text_is_prepared_for_the_model():
+    assert prepare("TOLLE  Qualität 👍👍\n") == "tolle qualität gut gut"
