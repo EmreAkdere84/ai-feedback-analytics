@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>AI Feedback Analytics</title>
+  <!-- Empty icon, so the browser does not request a missing favicon.ico. -->
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>AI Feedback <span>Analytics</span></h1>
+    <p>Deutsche Kundenbewertungen als CSV hochladen. Die KI teilt sie in positiv und negativ ein.</p>
+  </header>
+
+  <main>
+    <section class="card" aria-labelledby="upload-title">
+      <h2 id="upload-title">CSV-Datei analysieren</h2>
+      <div id="drop-zone" class="drop-zone">
+        <p>CSV-Datei hierher ziehen oder</p>
+        <button type="button" id="choose" class="button primary">CSV auswählen</button>
+        <input type="file" id="file-input" accept=".csv,text/csv" hidden>
+        <p class="hint">Die Analyse startet sofort. Kopfzeile nötig, Textspalte z. B. „bewertung“ oder „text“.
+          Höchstens 2.000 Bewertungen und 2 MB.</p>
+      </div>
+      <div class="sample">
+        <button type="button" id="try-sample" class="button">Beispiel-Datei ausprobieren</button>
+        <a href="/api/sample" download>Beispiel-CSV herunterladen</a>
+      </div>
+    </section>
+
+    <section id="state-empty" class="card state">
+      <p>Noch keine Analyse. Wähle eine CSV-Datei oder probiere die Beispiel-Datei aus.</p>
+    </section>
+
+    <section id="state-loading" class="card state" hidden>
+      <div class="spinner" aria-hidden="true"></div>
+      <p role="status">Bewertungen werden analysiert …</p>
+      <p class="hint">Die erste Analyse dauert länger, weil das KI-Modell erst geladen wird.</p>
+    </section>
+
+    <section id="state-error" class="card state error" role="alert" hidden>
+      <h2>Das hat nicht geklappt</h2>
+      <p id="error-text"></p>
+    </section>
+
+    <div id="state-result" hidden>
+      <div class="result-head">
+        <div>
+          <h2 id="result-title" tabindex="-1">Ergebnis</h2>
+          <p id="file-name" class="hint"></p>
+        </div>
+        <a id="download" class="button primary" download="ergebnis.csv">Ergebnis als CSV herunterladen</a>
+      </div>
+
+      <dl class="stats">
+        <div>
+          <dt>Gesamt</dt>
+          <dd id="total"></dd>
+        </div>
+        <div class="positive">
+          <dt>Positiv</dt>
+          <dd id="positive"></dd>
+        </div>
+        <div class="negative">
+          <dt>Negativ</dt>
+          <dd id="negative"></dd>
+        </div>
+        <div>
+          <dt>Mittlere Sicherheit</dt>
+          <dd id="confidence"></dd>
+        </div>
+        <div>
+          <dt>Übersprungene Zeilen</dt>
+          <dd id="skipped"></dd>
+        </div>
+      </dl>
+
+      <section class="card" aria-labelledby="chart-title">
+        <h3 id="chart-title">Verteilung</h3>
+        <div class="chart-layout">
+          <svg id="chart" viewBox="0 0 200 200" role="img">
+            <!-- Rotated so that the ring starts at 12 o'clock. -->
+            <g transform="rotate(-90 100 100)">
+              <circle id="ring-positive" class="ring positive" cx="100" cy="100" r="78" pathLength="100"><title></title></circle>
+              <circle id="ring-negative" class="ring negative" cx="100" cy="100" r="78" pathLength="100"><title></title></circle>
+            </g>
+            <text id="chart-value" class="chart-value" x="100" y="102"></text>
+            <text class="chart-label" x="100" y="126">positiv</text>
+          </svg>
+          <ul class="legend">
+            <li class="positive">Positiv <strong id="legend-positive"></strong></li>
+            <li class="negative">Negativ <strong id="legend-negative"></strong></li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="table-title">
+        <h3 id="table-title">Bewertungen</h3>
+        <p id="unsure-note" class="hint" hidden></p>
+        <!-- Focusable, so the list can be scrolled with the keyboard. -->
+        <div id="table-frame" class="table-frame" tabindex="0" role="region" aria-labelledby="table-title">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col" class="col-number">Nr.</th>
+                <th scope="col">Bewertung</th>
+                <th scope="col" class="col-label">Urteil</th>
+                <th scope="col" class="col-confidence">Sicherheit</th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- Short message for screen readers after an analysis. -->
+    <p id="announcement" class="visually-hidden" aria-live="polite"></p>
+  </main>
+
+  <footer>
+    <p>KI-Modell: german-sentiment-bert (MIT-Lizenz). Läuft lokal und braucht keinen API-Schlüssel.</p>
+  </footer>
+</body>
+</html>

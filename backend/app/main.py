@@ -7,6 +7,7 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
+from fastapi.staticfiles import StaticFiles
 
 from .classifier import get_classifier
 from .csv_files import CsvError, read_table, write_result
@@ -14,6 +15,7 @@ from .csv_files import CsvError, read_table, write_result
 MAX_BYTES = 2 * 1024 * 1024
 MAX_STORED_RESULTS = 20
 SAMPLE_FILE = Path(__file__).parent.parent / "data" / "beispiel_bewertungen.csv"
+FRONTEND_DIR = Path(__file__).parent.parent.parent / "frontend"
 
 app = FastAPI(title="Feedback-Analyse", version="1.0.0")
 app.add_middleware(
@@ -92,3 +94,8 @@ def download(result_id: str) -> Response:
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="ergebnis.csv"'},
     )
+
+
+# The same server also delivers the web page. Mounted last so /api routes win.
+if FRONTEND_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
